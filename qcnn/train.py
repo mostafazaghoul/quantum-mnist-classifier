@@ -8,6 +8,7 @@ Run this module directly to train from scratch:
     python -m qcnn.train
 """
 
+from collections.abc import Callable
 from pathlib import Path
 
 import matplotlib
@@ -22,6 +23,9 @@ from torch.utils.data import DataLoader
 from qcnn.dataset import load_data
 from qcnn.model import QCNNModel
 
+# Any zero-argument callable that builds a fresh model to train.
+ModelFactory = Callable[[], nn.Module]
+
 EPOCHS: int = 15
 LEARNING_RATE: float = 0.01
 RANDOM_SEED: int = 42
@@ -30,7 +34,7 @@ MODEL_PATH: Path = Path("models/qcnn.pt")
 LOSS_CURVE_PATH: Path = Path("results/loss_curve.png")
 
 
-def _epoch_accuracy(model: QCNNModel, loader: DataLoader) -> float:
+def compute_accuracy(model: nn.Module, loader: DataLoader) -> float:
     """Compute classification accuracy over a full DataLoader.
 
     Args:
@@ -52,20 +56,25 @@ def _epoch_accuracy(model: QCNNModel, loader: DataLoader) -> float:
 
 
 def train_model(
-    train_loader: DataLoader, epochs: int = EPOCHS
-) -> tuple[QCNNModel, list[float]]:
-    """Train a fresh QCNN model and return it with its loss history.
+    train_loader: DataLoader,
+    epochs: int = EPOCHS,
+    model_factory: ModelFactory = QCNNModel,
+) -> tuple[nn.Module, list[float]]:
+    """Train a fresh model and return it with its loss history.
 
     Args:
         train_loader: DataLoader of training batches.
         epochs: Number of full passes over the training set.
+        model_factory: Callable that builds the model to train. Defaults to
+            the hybrid QCNN; the classical baseline reuses this same loop so
+            the quantum/classical comparison is apples-to-apples.
 
     Returns:
         A tuple (model, losses) where losses holds the mean training loss
         for each epoch.
     """
     torch.manual_seed(RANDOM_SEED)
-    model = QCNNModel()
+    model = model_factory()
     optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
     loss_function = nn.BCELoss()
 
@@ -83,7 +92,7 @@ def train_model(
 
         mean_loss = epoch_loss / len(train_loader.dataset)
         losses.append(mean_loss)
-        accuracy = _epoch_accuracy(model, train_loader)
+        accuracy = compute_accuracy(model, train_loader)
         print(f"Epoch {epoch:2d}/{epochs} — "
               f"loss: {mean_loss:.4f} — train accuracy: {accuracy:.2%}")
 
