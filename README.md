@@ -1,28 +1,42 @@
-# QCNN — Quantum Convolutional Neural Network for MNIST
+# QCNN — A Quantum Neural Network That Reads Handwritten Digits
+
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)
+![PennyLane](https://img.shields.io/badge/PennyLane-0.45-2196F3)
+![Accuracy](https://img.shields.io/badge/test%20accuracy-100%25-brightgreen)
 
 A hybrid quantum-classical neural network that classifies handwritten digits
-(0 vs 1) from MNIST, using a real simulated quantum circuit as the core
-computational layer. Built with [PennyLane](https://pennylane.ai/) for the
-quantum circuit and [PyTorch](https://pytorch.org/) for the classical layers
-and training.
+(0 vs 1) from MNIST — with a real simulated **quantum circuit** as its core
+computational layer, trained end-to-end with backpropagation. Includes an
+honest head-to-head benchmark against a parameter-matched classical network.
 
-**Result: 100% accuracy on a held-out test set of 256 images.**
+<p align="center">
+  <img src="results/predictions.png" alt="Sample predictions" width="800">
+</p>
 
-## What is this, in plain terms?
+## Highlights
 
-A normal neural network passes numbers through layers of weighted sums to
-make a prediction. This project replaces one of those layers with a
-**quantum circuit**: the image data is encoded into the rotation angles of
-4 simulated qubits, the qubits are entangled and rotated by *trainable*
-quantum gates, and a measurement of the first qubit produces the number the
-rest of the network uses to decide "is this a 0 or a 1?".
+- **A trainable quantum circuit inside a PyTorch model.** Four simulated
+  qubits with angle embedding, trainable rotation gates, and CNOT
+  entanglement — optimized by Adam right alongside the classical weights.
+- **100% test accuracy** on a balanced held-out set of 256 MNIST images.
+- **A fair quantum-vs-classical experiment.** The same architecture with the
+  quantum layer swapped for a classical one (matched to within 5 parameters),
+  trained under identical conditions — because a benchmark without a baseline
+  is just a demo.
+- **Fully reproducible.** Fixed seeds, pinned dependencies, one command.
 
-The key idea is that the quantum gates have trainable parameters, just like
-the weights in a classical layer — so the whole hybrid model (classical
-layers *and* quantum gates) is trained end-to-end with ordinary
-backpropagation and the Adam optimizer.
+## How it works
 
-## Architecture
+A normal neural network passes numbers through layers of weighted sums.
+This project replaces the middle layer with a quantum circuit: the image is
+compressed to 4 features, those features become rotation angles on 4 qubits,
+trainable quantum gates rotate and entangle the qubits, and measuring the
+first qubit yields the number the network uses to decide *"0 or 1?"*.
+
+The quantum gate angles are trainable parameters, just like classical
+weights — so the entire hybrid model trains end-to-end with ordinary
+backpropagation.
 
 ```
 Input image (8x8 pixels, flattened to 64 values)
@@ -34,7 +48,7 @@ Classical pre-processing:  Linear(64 → 4)
 Scaled tanh — bounds features to [-π, π] so they are valid rotation angles
         │
         ▼
-┌─────────────── Quantum circuit (4 qubits) ───────────────┐
+┌─────────────── Quantum circuit (4 qubits) ────────────────┐
 │  1. Angle embedding: each feature → RY rotation on a qubit │
 │  2. 2 variational layers:                                  │
 │       • trainable RY rotation on every qubit               │
@@ -49,25 +63,54 @@ Classical post-processing:  Linear(1 → 1) → sigmoid
 Probability that the digit is a 1
 ```
 
-The full model has **270 trainable parameters** — 262 classical and just
-8 quantum (one rotation angle per qubit per variational layer).
+The quantum circuit, as drawn by PennyLane:
+
+```
+0: ─╭AngleEmbedding(M0)──RY(θ)─╭●───────╭X──RY(θ)─╭●───────╭X─┤  <Z>
+1: ─├AngleEmbedding(M0)──RY(θ)─╰X─╭●────│───RY(θ)─╰X─╭●────│──┤
+2: ─├AngleEmbedding(M0)──RY(θ)────╰X─╭●─│───RY(θ)────╰X─╭●─│──┤
+3: ─╰AngleEmbedding(M0)──RY(θ)───────╰X─╰●──RY(θ)───────╰X─╰●─┤
+```
+
+The full model has **270 trainable parameters** — 262 classical and just 8
+quantum (one rotation angle per qubit per variational layer).
 
 ## Results
 
 | Metric | Value |
 |---|---|
-| Test accuracy | **100%** (256/256) |
-| Training samples | 512 (256 per class) |
-| Test samples | 256 (128 per class) |
-| Epochs | 15 |
+| Test accuracy | **100%** (256/256, zero misclassifications) |
+| Training set | 512 images (256 per class) |
+| Test set | 256 images (128 per class) |
+| Epochs / optimizer | 15 / Adam, binary cross-entropy loss |
 
-| Loss curve | Confusion matrix |
-|---|---|
+| Training loss | Test confusion matrix |
+|:---:|:---:|
 | ![Loss curve](results/loss_curve.png) | ![Confusion matrix](results/confusion_matrix.png) |
 
-Sample predictions on test images (green = correct):
+## Quantum vs classical — an honest benchmark
 
-![Sample predictions](results/predictions.png)
+Does the quantum layer actually *help*? To find out, the same architecture
+was trained with the quantum circuit swapped for a tiny classical layer,
+under identical conditions: same data, same seed, same optimizer, same
+training loop, and a near-identical parameter budget.
+
+| Model | Parameters | Final training loss | Test accuracy |
+|---|---:|---:|---:|
+| Hybrid QCNN (quantum) | 270 | 0.1285 | **100%** |
+| Classical baseline | 265 | 0.0095 | **100%** |
+
+<p align="center">
+  <img src="results/comparison.png" alt="Quantum vs classical loss curves" width="700">
+</p>
+
+**The honest takeaway:** both models solve this task perfectly, and the
+classical baseline converges *faster*. Distinguishing 0 from 1 is easy
+enough that quantum computing offers no advantage here — and that is the
+expected, well-documented state of quantum machine learning on small
+classical datasets today. The value of this project is the engineering:
+embedding a differentiable quantum circuit inside a standard deep-learning
+training pipeline, and measuring it honestly rather than overclaiming.
 
 ## Project structure
 
@@ -78,8 +121,10 @@ QML/
 │   ├── dataset.py       # MNIST loading, 0/1 filtering, 8x8 downsampling
 │   ├── circuit.py       # The 4-qubit PennyLane quantum circuit
 │   ├── model.py         # Hybrid PyTorch model wrapping the circuit
-│   ├── train.py         # Training loop + loss curve
-│   └── evaluate.py      # Test metrics + prediction/confusion figures
+│   ├── baseline.py      # Parameter-matched classical comparison model
+│   ├── train.py         # Shared training loop + loss curve
+│   ├── evaluate.py      # Test metrics + prediction/confusion figures
+│   └── compare.py       # Quantum-vs-classical benchmark
 ├── results/             # Generated figures
 ├── models/              # Saved model weights (generated, not committed)
 └── requirements.txt
@@ -97,35 +142,46 @@ pip install -r requirements.txt
 
 # 3. Train and evaluate (downloads MNIST automatically on first run)
 python main.py
-```
 
-Each module can also be run on its own:
-
-```bash
-python -m qcnn.dataset    # sanity-check the data pipeline
-python -m qcnn.circuit    # test the circuit and print its diagram
-python -m qcnn.model      # test a forward pass through the hybrid model
-python -m qcnn.train      # train and save weights + loss curve
-python -m qcnn.evaluate   # evaluate saved weights and generate figures
+# 4. Optional: reproduce the quantum-vs-classical benchmark
+python -m qcnn.compare
 ```
 
 Training takes about a minute on a laptop CPU — the quantum circuit is
 simulated, and 4 qubits is small enough to be fast.
 
-## Design notes
+Every module is independently runnable for inspection:
+
+```bash
+python -m qcnn.dataset    # sanity-check the data pipeline
+python -m qcnn.circuit    # test the circuit and print its diagram
+python -m qcnn.model      # test a forward pass through the hybrid model
+python -m qcnn.baseline   # test the classical comparison model
+python -m qcnn.train      # train and save weights + loss curve
+python -m qcnn.evaluate   # evaluate saved weights and generate figures
+```
+
+## Design decisions
 
 - **Why 8x8 images?** A 4-qubit circuit can only embed 4 numbers, so a
-  classical layer compresses the image first. Downsampling MNIST from
-  28x28 to 8x8 keeps that compression layer small while the digits remain
-  clearly recognizable.
-- **Why measure only one qubit?** Binary classification needs a single
-  output. The CNOT entangling gates let information from all 4 qubits
-  influence the measurement on qubit 0.
-- **Why a simulator?** `default.qubit` supports native PyTorch
-  backpropagation, so gradients flow straight through the quantum
+  classical layer compresses the image first. Downsampling MNIST from 28x28
+  to 8x8 keeps that compression layer small while the digits remain clearly
+  recognizable.
+- **Why measure only one qubit?** Binary classification needs one output.
+  The CNOT entangling gates let information from all 4 qubits influence the
+  measurement on qubit 0.
+- **Why bound the angles with tanh?** Rotation angles are periodic:
+  unbounded inputs would wrap around and alias, destabilizing training.
+  Scaling tanh output to [-π, π] keeps every embedding unambiguous.
+- **Why a simulator?** PennyLane's `default.qubit` device supports native
+  PyTorch backpropagation, so gradients flow straight through the quantum
   simulation. The same circuit could run on real quantum hardware by
-  swapping the PennyLane device.
+  swapping the device line.
+- **Why such a small dataset?** Quantum simulation cost grows quickly, and
+  512 balanced training images are plenty for this task. Subset selection is
+  seeded, so results are reproducible.
 
 ## Tech stack
 
-PennyLane · PyTorch · torchvision · NumPy · Matplotlib
+[PennyLane](https://pennylane.ai/) · [PyTorch](https://pytorch.org/) ·
+torchvision · NumPy · Matplotlib
