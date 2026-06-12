@@ -1,0 +1,21 @@
+# Project instructions (local only)
+CLAUDE.md
+
+# Virtual environment
+venv/
+
+# Python artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Downloaded datasets
+data/
+
+# Trained model weights
+models/*.pt
+
+# IDE / editor
+.vscode/
+.idea/
